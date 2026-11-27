@@ -23,6 +23,15 @@ class Order extends Model
 
     public const QRIS_VALID_HOURS = 24;
 
+    public const RETURN_WINDOW_DAYS = 7;
+
+    public const RETURN_REASONS = [
+        'damaged' => 'Barang rusak',
+        'wrong_item' => 'Barang tidak sesuai pesanan',
+        'incomplete' => 'Barang kurang atau tidak lengkap',
+        'not_as_described' => 'Tidak sesuai deskripsi',
+    ];
+
     protected $fillable = [
         'order_number',
         'user_id',
@@ -48,6 +57,11 @@ class Order extends Model
         'ordered_at',
         'shipped_at',
         'completed_at',
+        'return_status',
+        'return_reason',
+        'return_description',
+        'return_requested_at',
+        'return_resolved_at',
     ];
 
     protected static function booted(): void
@@ -98,6 +112,8 @@ class Order extends Model
             'ordered_at' => 'datetime',
             'shipped_at' => 'datetime',
             'completed_at' => 'datetime',
+            'return_requested_at' => 'datetime',
+            'return_resolved_at' => 'datetime',
         ];
     }
 
@@ -195,6 +211,61 @@ class Order extends Model
             'tracking_number' => $this->tracking_number ?? 'VP-JNE-'.now()->format('ymd').'-'.Str::upper(Str::random(6)),
             'shipped_at' => $this->shipped_at ?? now(),
         ]);
+    }
+
+    /**
+     * Retur bisa diajukan sekali, paling lambat RETURN_WINDOW_DAYS hari setelah pesanan selesai.
+     */
+    public function isReturnable(): bool
+    {
+        return $this->status === 'completed'
+            && $this->return_status === null
+            && $this->completed_at !== null
+            && $this->returnDeadline()->isFuture();
+    }
+
+    public function returnDeadline(): ?CarbonInterface
+    {
+        return $this->completed_at?->copy()->addDays(self::RETURN_WINDOW_DAYS);
+    }
+
+    public function returnStatusLabel(): ?string
+    {
+        return match ($this->return_status) {
+            'requested' => 'Retur diajukan',
+            'approved' => 'Retur disetujui',
+            'rejected' => 'Retur ditolak',
+            default => null,
+        };
+    }
+
+    public function returnReasonLabel(): ?string
+    {
+        return self::RETURN_REASONS[$this->return_reason] ?? $this->return_reason;
+    }
+
+    /**
+     * Putuskan pengajuan retur (approved/rejected).
+     *
+     * @return bool false bila tidak ada retur yang menunggu keputusan
+     */
+    public function resolveReturn(string $decision): bool
+    {
+        $resolved = DB::transaction(function () use ($decision) {
+            $order = self::query()->lockForUpdate()->findOrFail($this->id);
+
+            if ($order->return_status !== 'requested') {
+                return false;
+            }
+
+            $order->update(['return_status' => $decision, 'return_resolved_at' => now()]);
+
+            return true;
+        });
+
+        $this->refresh();
+
+        return $resolved;
     }
 
     public function paymentStatusLabel(): string

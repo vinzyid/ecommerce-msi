@@ -425,6 +425,74 @@ class CommerceTest extends TestCase
             ->assertDontSee('Produk Normal');
     }
 
+    public function test_customer_can_request_return_for_completed_order(): void
+    {
+        $user = User::factory()->create();
+        $order = $this->order($user);
+        $order->update(['status' => 'completed', 'completed_at' => now()->subDay()]);
+
+        $this->actingAs($user)->get("/orders/{$order->id}")->assertOk()->assertSee('Ajukan Retur');
+
+        $this->actingAs($user)->post("/orders/{$order->id}/return", [
+            'return_reason' => 'damaged',
+            'return_description' => 'Roda mobil patah saat paket dibuka.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $order->refresh();
+        $this->assertSame('requested', $order->return_status);
+        $this->assertFalse($order->isReturnable());
+
+        $this->actingAs($user)->post("/orders/{$order->id}/return/simulate")->assertRedirect();
+        $this->assertSame('approved', $order->fresh()->return_status);
+        $this->assertNotNull($order->fresh()->return_resolved_at);
+    }
+
+    public function test_return_is_rejected_after_window_or_before_completion(): void
+    {
+        $user = User::factory()->create();
+        $order = $this->order($user);
+        $payload = ['return_reason' => 'wrong_item', 'return_description' => 'Warna barang tidak sesuai pesanan.'];
+
+        $order->update(['status' => 'shipped']);
+        $this->actingAs($user)->post("/orders/{$order->id}/return", $payload)->assertSessionHasErrors('return', null, 'return');
+
+        $order->update(['status' => 'completed', 'completed_at' => now()->subDays(Order::RETURN_WINDOW_DAYS + 1)]);
+        $this->actingAs($user)->post("/orders/{$order->id}/return", $payload)->assertSessionHasErrors('return', null, 'return');
+
+        $this->assertNull($order->fresh()->return_status);
+    }
+
+    public function test_customer_cannot_request_return_for_another_customers_order(): void
+    {
+        $order = $this->order(User::factory()->create());
+        $order->update(['status' => 'completed', 'completed_at' => now()]);
+
+        $this->actingAs(User::factory()->create())->post("/orders/{$order->id}/return", [
+            'return_reason' => 'damaged',
+            'return_description' => 'Barang datang dalam kondisi rusak.',
+        ])->assertForbidden();
+    }
+
+    public function test_admin_can_reject_return_request(): void
+    {
+        $order = $this->order(User::factory()->create());
+        $order->update([
+            'status' => 'completed',
+            'completed_at' => now(),
+            'return_status' => 'requested',
+            'return_reason' => 'damaged',
+            'return_description' => 'Kotak penyok dan figur lepas.',
+            'return_requested_at' => now(),
+        ]);
+        $admin = User::factory()->create(['is_admin' => true]);
+
+        $this->actingAs($admin)->get("/admin/orders/{$order->id}")->assertOk()->assertSee('Kotak penyok dan figur lepas.');
+        $this->actingAs($admin)->patch("/admin/orders/{$order->id}/return", ['decision' => 'rejected'])->assertRedirect();
+
+        $this->assertSame('rejected', $order->fresh()->return_status);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'order.return_resolved']);
+    }
+
     private function category(): Category
     {
         return Category::create([

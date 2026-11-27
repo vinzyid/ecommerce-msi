@@ -349,6 +349,48 @@
                     </div>
                 @endif
 
+                {{-- Status Pengajuan Retur --}}
+                @if ($order->return_status)
+                    @php
+                        $returnTone = [
+                            'requested' => 'border-accent-500/30 bg-accent-500/5',
+                            'approved' => 'border-emerald-200 bg-emerald-50/60',
+                            'rejected' => 'border-danger-500/20 bg-danger-500/5',
+                        ][$order->return_status];
+                    @endphp
+                    <div class="rounded-2xl border {{ $returnTone }} p-4 shadow-card">
+                        <div class="flex items-start gap-3">
+                            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink-900 text-white">
+                                <svg class="h-5 w-5"><use href="#i-package"/></svg>
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-bold text-ink-900">{{ $order->returnStatusLabel() }}</p>
+                                <p class="mt-0.5 text-xs text-ink-600">
+                                    {{ $order->returnReasonLabel() }} · diajukan {{ $order->return_requested_at?->translatedFormat('d M Y, H:i') }}
+                                </p>
+                                <p class="mt-2 whitespace-pre-line text-xs leading-relaxed text-ink-700">{{ $order->return_description }}</p>
+
+                                @if ($order->return_status === 'requested')
+                                    <p class="mt-2.5 text-xs text-ink-500">Mode demo: klik tombol di bawah untuk mensimulasikan penjual menyetujui retur dan mengembalikan dana.</p>
+                                    <form method="POST" action="{{ route('orders.return.simulate', $order) }}" class="mt-2"
+                                          onsubmit="return confirm('Simulasikan penjual menyetujui retur ini?');">
+                                        @csrf
+                                        <button type="submit"
+                                                class="inline-flex items-center justify-center gap-2 rounded-full bg-ink-900 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-ink-700 active:scale-[0.99]">
+                                            <svg class="h-4.5 w-4.5"><use href="#i-check-circle"/></svg>
+                                            Setujui Retur (Simulasi)
+                                        </button>
+                                    </form>
+                                @elseif ($order->return_status === 'approved')
+                                    <p class="mt-2.5 text-xs font-semibold text-emerald-700">Dana Rp{{ number_format($order->total, 0, ',', '.') }} sudah dikembalikan ke metode pembayaranmu (simulasi) pada {{ $order->return_resolved_at?->translatedFormat('d M Y, H:i') }}.</p>
+                                @else
+                                    <p class="mt-2.5 text-xs font-semibold text-danger-600">Penjual menolak pengajuan ini. Hubungi kami bila kamu butuh bantuan.</p>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
                 {{-- Panel Lacak Pengiriman (Tokopedia / Shopee Style) --}}
                 @if (in_array($order->status, ['shipped', 'completed']))
                     @php $timeline = $order->trackingTimeline(); @endphp
@@ -468,6 +510,14 @@
                     </form>
                 @endif
 
+                @if ($isBuyer && $order->isReturnable())
+                    <button type="button" onclick="document.getElementById('return-order-{{ $order->id }}').showModal()"
+                            class="mt-2.5 w-full rounded-xl border border-ink-200 px-4 py-2.5 text-sm font-semibold text-ink-800 transition hover:border-ink-900">
+                        Ajukan Retur
+                    </button>
+                    <p class="mt-1.5 text-center text-xs text-ink-400">Bisa diajukan sampai {{ $order->returnDeadline()->translatedFormat('d M Y') }}</p>
+                @endif
+
                 @if ($order->isCancellable())
                     <form method="POST" action="{{ route('orders.cancel', $order) }}" class="mt-5"
                           onsubmit="return confirm('Batalkan pesanan ini? Stok dan voucher akan dikembalikan.');">
@@ -483,6 +533,10 @@
                 </a>
             </aside>
         </div>
+
+        @if ($isBuyer && $order->isReturnable())
+            @include('orders.partials.return-dialog', ['order' => $order])
+        @endif
 
         @if ($reviewable->isNotEmpty())
             @include('orders.partials.review-dialog', ['order' => $order, 'reviews' => $reviews])

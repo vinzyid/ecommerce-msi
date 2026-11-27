@@ -46,7 +46,7 @@ Route::view('/retur', 'pages.policy', [
     'sections' => [
         'Pembayaran' => 'Tersedia Transfer Bank (Virtual Account), QRIS, dan Bayar di Tempat (COD). Semua pembayaran berjalan dalam mode simulasi.',
         'Pembatalan' => 'Batalkan pesanan dari halaman detail pesanan selama statusnya Menunggu atau Diproses. Stok dan kuota voucher otomatis dikembalikan.',
-        'Retur' => 'Barang rusak atau tidak sesuai bisa diajukan untuk diganti maksimal 7 hari setelah diterima dengan menghubungi kami. Pengajuan retur belum tersedia di dalam aplikasi.',
+        'Retur' => 'Barang rusak atau tidak sesuai bisa diajukan retur dari halaman detail pesanan, maksimal 7 hari setelah pesanan selesai. Bila disetujui, dana dikembalikan penuh. Retur juga berjalan dalam mode simulasi.',
     ],
 ])->name('pages.returns');
 Route::get('/promo', [CatalogController::class, 'promo'])->name('promo');
@@ -127,6 +127,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/orders/{order}/simulate-payment', [OrderController::class, 'simulatePayment'])->name('orders.simulatePayment');
     Route::post('/orders/{order}/simulate-ship', [OrderController::class, 'simulateShip'])->name('orders.simulateShip');
     Route::post('/orders/{order}/complete', [OrderController::class, 'complete'])->name('orders.complete');
+    Route::post('/orders/{order}/return', [OrderController::class, 'requestReturn'])->name('orders.return');
+    Route::post('/orders/{order}/return/simulate', [OrderController::class, 'simulateReturn'])->name('orders.return.simulate');
 });
 
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(function () {
@@ -144,6 +146,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(fun
     Route::get('/orders/export', [AdminOrderController::class, 'export'])->name('orders.export');
     Route::get('/orders/{order}', [AdminOrderController::class, 'show'])->name('orders.show');
     Route::patch('/orders/{order}/status', [AdminOrderController::class, 'updateStatus'])->name('orders.status');
+    Route::patch('/orders/{order}/return', [AdminOrderController::class, 'updateReturn'])->name('orders.return');
 
     Route::get('/chatbot', [AdminChatbotController::class, 'index'])->name('chatbot.index');
     Route::delete('/chatbot/purge', [AdminChatbotController::class, 'purge'])->name('chatbot.purge');

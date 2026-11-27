@@ -142,4 +142,23 @@ class OrderController extends Controller
 
         return back()->with('success', 'Status pesanan diperbarui.');
     }
+
+    public function updateReturn(Request $request, Order $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'decision' => ['required', Rule::in(['approved', 'rejected'])],
+        ]);
+
+        if (! $order->resolveReturn($validated['decision'])) {
+            return back()->withErrors(['return' => 'Tidak ada pengajuan retur yang menunggu keputusan.']);
+        }
+
+        AuditLog::log('order.return_resolved', "Retur pesanan {$order->order_number} {$order->returnStatusLabel()}.", $request, [
+            'order_id' => $order->id,
+            'order_number' => $order->order_number,
+            'decision' => $validated['decision'],
+        ]);
+
+        return back()->with('success', $order->returnStatusLabel().'.');
+    }
 }

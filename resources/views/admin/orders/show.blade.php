@@ -46,6 +46,36 @@
     </p>
 @endif
 @error('status')<p class="mt-3 rounded-xl border border-danger-500/20 bg-danger-500/10 px-4 py-3 text-sm font-semibold text-danger-600">{{ $message }}</p>@enderror
+@error('return')<p class="mt-3 rounded-xl border border-danger-500/20 bg-danger-500/10 px-4 py-3 text-sm font-semibold text-danger-600">{{ $message }}</p>@enderror
+
+@if ($order->return_status)
+    <section class="mt-5 rounded-2xl border border-ink-100 bg-white p-5 shadow-card">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="min-w-0">
+                <h2 class="text-base font-extrabold text-ink-900">{{ $order->returnStatusLabel() }}</h2>
+                <p class="mt-1 text-sm text-ink-500">{{ $order->returnReasonLabel() }} · diajukan {{ $order->return_requested_at?->translatedFormat('d M Y, H:i') }}</p>
+                <p class="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink-700">{{ $order->return_description }}</p>
+                @if ($order->return_resolved_at)
+                    <p class="mt-2 text-xs font-semibold text-ink-400">Diputuskan {{ $order->return_resolved_at->translatedFormat('d M Y, H:i') }}</p>
+                @endif
+            </div>
+
+            @if ($order->return_status === 'requested')
+                <div class="flex gap-2.5">
+                    @foreach (['rejected' => ['Tolak', 'border border-danger-500/40 text-danger-600 hover:bg-danger-500/5'], 'approved' => ['Setujui & Refund', 'bg-brand-600 text-white hover:bg-brand-700']] as $decision => [$label, $classes])
+                        <form method="POST" action="{{ route('admin.orders.return', $order) }}"
+                              onsubmit="return confirm('{{ $label }} pengajuan retur ini?');">
+                            @csrf
+                            @method('PATCH')
+                            <input type="hidden" name="decision" value="{{ $decision }}">
+                            <button type="submit" class="rounded-xl px-4 py-2.5 text-sm font-bold transition {{ $classes }}">{{ $label }}</button>
+                        </form>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    </section>
+@endif
 
 <div class="mt-5 grid gap-5 lg:grid-cols-[1fr_340px]">
     <section class="rounded-2xl border border-ink-100 bg-white p-5 shadow-card">

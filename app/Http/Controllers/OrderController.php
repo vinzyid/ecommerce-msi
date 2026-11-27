@@ -215,4 +215,46 @@ class OrderController extends Controller
 
         return back()->with('success', 'Terima kasih! Pesanan telah selesai diterima. Sekarang Anda dapat menulis ulasan produk. ⭐');
     }
+
+    /**
+     * Pembeli mengajukan retur untuk pesanan yang sudah selesai.
+     */
+    public function requestReturn(Request $request, Order $order): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless($order->user_id === $request->user()->id, 403);
+
+        $validated = $request->validateWithBag('return', [
+            'return_reason' => ['required', Rule::in(array_keys(Order::RETURN_REASONS))],
+            'return_description' => 'required|string|min:10|max:1000',
+        ], [
+            'return_reason.required' => 'Pilih alasan retur.',
+            'return_description.required' => 'Ceritakan masalah barangnya.',
+            'return_description.min' => 'Ceritakan masalahnya minimal 10 karakter.',
+        ]);
+
+        if (! $order->isReturnable()) {
+            return back()->withErrors(['return' => 'Retur hanya bisa diajukan sekali, maksimal '.Order::RETURN_WINDOW_DAYS.' hari setelah pesanan selesai.'], 'return');
+        }
+
+        $order->update($validated + [
+            'return_status' => 'requested',
+            'return_requested_at' => now(),
+        ]);
+
+        return back()->with('success', 'Pengajuan retur terkirim. Penjual akan meninjaunya.');
+    }
+
+    /**
+     * Mode demo: simulasikan penjual menyetujui retur dan mengembalikan dana.
+     */
+    public function simulateReturn(Request $request, Order $order): \Illuminate\Http\RedirectResponse
+    {
+        abort_unless($order->user_id === $request->user()->id || $request->user()->is_admin, 403);
+
+        if (! $order->resolveReturn('approved')) {
+            return back()->withErrors(['return' => 'Tidak ada pengajuan retur yang menunggu keputusan.'], 'return');
+        }
+
+        return back()->with('success', 'Retur disetujui. Dana Rp'.number_format($order->total, 0, ',', '.').' dikembalikan (simulasi).');
+    }
 }
